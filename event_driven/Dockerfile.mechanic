@@ -1,0 +1,23 @@
+FROM ruby:3.2-slim
+
+WORKDIR /app
+
+# Install dependencies
+RUN apt-get update && apt-get install -y \
+    build-essential \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy entire project (models.rb + event_driven/*)
+COPY . .
+
+# Install gems (add bunny for RabbitMQ)
+RUN gem install sinatra json bunny opentelemetry-sdk opentelemetry-instrumentation-all \
+    opentelemetry-exporter-otlp opentelemetry-instrumentation-sinatra \
+    rackup puma
+
+EXPOSE 8091
+
+# Run event-driven mechanic from its folder so require_relative works
+CMD ["ruby", "event_driven/mechanic_service.rb"]
+
+

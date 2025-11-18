@@ -1,0 +1,17 @@
+# Stage 1: builder
+FROM ruby:3.2-slim AS builder
+WORKDIR /app
+RUN apt-get update && apt-get install -y build-essential && rm -rf /var/lib/apt/lists/*
+COPY models.rb ./ 
+COPY classic/manager_service.rb ./ 
+RUN gem install sinatra json opentelemetry-sdk opentelemetry-instrumentation-all \
+    opentelemetry-exporter-otlp opentelemetry-instrumentation-sinatra \
+    rackup puma
+
+# Stage 2: runtime
+FROM ruby:3.2-slim
+WORKDIR /app
+COPY --from=builder /usr/local/bundle /usr/local/bundle
+COPY --from=builder /app /app
+EXPOSE 8080
+CMD ["ruby", "manager_service.rb"]

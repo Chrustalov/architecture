@@ -1,0 +1,22 @@
+FROM ruby:3.2-slim
+
+WORKDIR /app
+
+# Install dependencies
+RUN apt-get update && apt-get install -y \
+    build-essential \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy files
+COPY models.rb ./
+COPY classic/mechanic_service.rb ./
+
+# Install gems
+RUN gem install sinatra json opentelemetry-sdk opentelemetry-instrumentation-all \
+    opentelemetry-exporter-otlp opentelemetry-instrumentation-sinatra \
+    rackup puma
+
+EXPOSE 8081
+
+CMD ["ruby", "mechanic_service.rb"]
+

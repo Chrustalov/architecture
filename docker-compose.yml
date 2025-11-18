@@ -1,0 +1,107 @@
+services:
+  # === Infrastructure ===
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: admin
+      RABBITMQ_DEFAULT_PASS: admin
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - autoservice-net
+
+  jaeger:
+    image: jaegertracing/all-in-one:latest
+    environment:
+      - COLLECTOR_OTLP_ENABLED=true
+    ports:
+      - "16686:16686"  # Jaeger UI
+      - "43171:4317"   # OTLP gRPC
+      - "43180:4318"   # OTLP HTTP
+    networks:
+      - autoservice-net
+
+  otel-collector:
+    image: otel/opentelemetry-collector:latest
+    command: ["--config=/etc/otel-collector-config.yaml"]
+    volumes:
+      - ./otel-collector-config.yaml:/etc/otel-collector-config.yaml
+    ports:
+      - "43170:4317"  # OTLP endpoint for services
+    networks:
+      - autoservice-net
+    depends_on:
+      - jaeger
+
+  # === Classic Architecture ===
+  manager_classic:
+    build:
+      context: .
+      dockerfile: classic/Dockerfile.manager
+    environment:
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318/v1/traces
+      - MECHANIC_SERVICE_URL=http://mechanic_classic:8081/mechanic/confirm
+    ports:
+      - "8080:8080"
+    networks:
+      - autoservice-net
+    depends_on:
+      - mechanic_classic
+      - otel-collector
+
+  mechanic_classic:
+    build:
+      context: .
+      dockerfile: classic/Dockerfile.mechanic
+    environment:
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318/v1/traces
+      - MECHANIC_ID=mechanic_123
+    ports:
+      - "8081:8081"
+    networks:
+      - autoservice-net
+    depends_on:
+      - otel-collector
+
+  # === Event-driven Architecture ===
+  manager_event:
+    build:
+      context: .
+      dockerfile: event_driven/Dockerfile.manager
+    environment:
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318/v1/traces
+      - RABBITMQ_URL=amqp://admin:admin@rabbitmq:5672
+    ports:
+      - "8090:8090"
+    networks:
+      - autoservice-net
+    depends_on:
+      - rabbitmq
+      - otel-collector
+
+  mechanic_event:
+    build:
+      context: .
+      dockerfile: event_driven/Dockerfile.mechanic
+    environment:
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318/v1/traces
+      - RABBITMQ_URL=amqp://admin:admin@rabbitmq:5672
+      - MECHANIC_ID=mechanic_123
+    ports:
+      - "8091:8091"
+    networks:
+      - autoservice-net
+    depends_on:
+      - rabbitmq
+      - otel-collector
+
+networks:
+  autoservice-net:
+
